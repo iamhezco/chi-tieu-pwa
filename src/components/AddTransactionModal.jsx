@@ -6,7 +6,7 @@ import MoneyInput from './MoneyInput'
 const INFLOW_TYPES = [
   { key: 'refund', label: 'Trả nợ / Hoàn tiền', placeholder: 'VD: Minh trả tiền ăn hôm qua...' },
   { key: 'interest', label: 'Tiền lãi', placeholder: 'VD: Lãi ngày Túi Thần Tài, lãi Cake...' },
-  { key: 'other', label: 'Tiền vào khác', placeholder: 'VD: Nạp thêm vào quỹ chi tiêu...' },
+  { key: 'other', label: 'Tiền vào khác', placeholder: 'VD: Rút tiền mặt bỏ vào ví...' },
 ]
 
 export default function AddTransactionModal({
@@ -16,6 +16,7 @@ export default function AddTransactionModal({
   initialToWalletId = null,
   wallets,
   categories,
+  isUnlocked,
   onClose,
   onSubmitTransaction,
   onSubmitTransfer,
@@ -71,7 +72,7 @@ export default function AddTransactionModal({
     }
   }, [tab, categories])
 
-  // Tự gợi ý ví phù hợp khi chọn Trả nợ (Tiền chi tiêu) vs Tiền lãi (Túi Thần Tài / Cake / Thẻ)
+  // Tự gợi ý ví phù hợp khi chọn Trả nợ (Tiền mặt) vs Tiền lãi (Túi Thần Tài / Cake / Thẻ)
   const handleSelectInflowType = (key) => {
     setInflowSubType(key)
     if (key === 'interest') {
@@ -84,6 +85,19 @@ export default function AddTransactionModal({
       const spending = wallets.find((w) => w.role === 'spending')
       if (spending) setWalletId(spending.id)
     }
+  }
+
+  // Chỉ hiện số dư cho Tiền mặt (hoặc khi đã mở khóa PIN)
+  const formatWalletOption = (w) => {
+    const displayName =
+      w.role === 'spending' &&
+      (w.name === 'Tiền chi tiêu' || w.name === 'Tiền mặt trong người')
+        ? 'Tiền mặt'
+        : w.name
+    if (w.role === 'spending' || isUnlocked) {
+      return `${displayName} (${formatVND(w.current_balance)})`
+    }
+    return displayName
   }
 
   if (!isOpen) return null
@@ -253,7 +267,7 @@ export default function AddTransactionModal({
                     ))}
                   </div>
                   <p className="text-[11px] text-zinc-400 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2">
-                    Chỉ cộng trực tiếp vào số dư ví/thẻ bên dưới — <strong className="text-zinc-200">không</strong> cộng vào Thu nhập tháng.
+                    Chỉ cộng trực tiếp vào ví/thẻ bên dưới — <strong className="text-zinc-200">không</strong> cộng vào Thu nhập tháng.
                   </p>
                 </div>
               )}
@@ -270,7 +284,7 @@ export default function AddTransactionModal({
                   >
                     {wallets.map((w) => (
                       <option key={w.id} value={w.id}>
-                        {w.name} ({formatVND(w.current_balance)})
+                        {formatWalletOption(w)}
                       </option>
                     ))}
                   </select>
@@ -381,7 +395,7 @@ export default function AddTransactionModal({
                 >
                   {wallets.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.name} ({formatVND(w.current_balance)})
+                      {formatWalletOption(w)}
                     </option>
                   ))}
                 </select>

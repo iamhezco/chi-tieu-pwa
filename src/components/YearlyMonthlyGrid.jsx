@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { formatCompact, formatVND } from '../utils/format'
-import { BarChart3 } from 'lucide-react'
+import { BarChart3, Lock } from 'lucide-react'
 
 export default function YearlyMonthlyGrid({
   year,
@@ -8,8 +8,18 @@ export default function YearlyMonthlyGrid({
   onSelectMonth,
   transactions,
   monthlyIncomes = [],
+  isUnlocked,
+  onRequestUnlock,
 }) {
   const [mode, setMode] = useState('expense') // 'expense' | 'income'
+
+  useEffect(() => {
+    if (!isUnlocked && mode === 'income') {
+      setMode('expense')
+    }
+  }, [isUnlocked, mode])
+
+  const activeMode = isUnlocked ? mode : 'expense'
 
   const expenseByMonth = Array(12).fill(0)
   const incomeByMonth = Array(12).fill(0)
@@ -28,17 +38,26 @@ export default function YearlyMonthlyGrid({
     }
   })
 
+  // Cộng dồn tất cả các đợt thu nhập trong cùng 1 tháng
   monthlyIncomes.forEach((item) => {
     if (item.year === year && item.month >= 1 && item.month <= 12) {
       const amt = Number(item.amount || 0)
-      incomeByMonth[item.month - 1] = amt
+      incomeByMonth[item.month - 1] += amt
       yearTotalIncome += amt
     }
   })
 
-  const values = mode === 'expense' ? expenseByMonth : incomeByMonth
+  const values = activeMode === 'expense' ? expenseByMonth : incomeByMonth
   const maxVal = Math.max(...values, 1)
   const netBalance = yearTotalIncome - yearTotalExpense
+
+  const handleSelectIncomeTab = () => {
+    if (!isUnlocked) {
+      onRequestUnlock()
+      return
+    }
+    setMode('income')
+  }
 
   return (
     <section className="bg-zinc-900/75 backdrop-blur-xl border border-white/[0.08] rounded-3xl p-4 shadow-xl shadow-black/30 space-y-3.5">
@@ -46,7 +65,7 @@ export default function YearlyMonthlyGrid({
         <div className="flex items-center gap-2.5">
           <div
             className={`w-8 h-8 rounded-xl border flex items-center justify-center ${
-              mode === 'expense'
+              activeMode === 'expense'
                 ? 'bg-amber-500/15 border-amber-500/20 text-amber-400'
                 : 'bg-sky-500/15 border-sky-500/20 text-sky-400'
             }`}
@@ -55,33 +74,33 @@ export default function YearlyMonthlyGrid({
           </div>
           <div>
             <h2 className="text-sm font-bold text-white leading-tight">
-              {mode === 'expense' ? `Chi tiêu năm ${year}` : `Thu nhập năm ${year}`}
+              {activeMode === 'expense' ? `Chi tiêu năm ${year}` : `Thu nhập năm ${year}`}
             </h2>
             <p className="text-[11px] text-zinc-400">
-              {mode === 'expense'
+              {activeMode === 'expense'
                 ? 'Bấm vào tháng để xem lịch ngày'
-                : 'Thu nhập cố định kiếm được từng tháng'}
+                : 'Tổng các đợt thu nhập từng tháng'}
             </p>
           </div>
         </div>
 
-        {/* Chuyển đổi thống kê Chi tiêu / Thu nhập */}
         <div className="flex items-center bg-zinc-950 border border-white/[0.07] p-1 rounded-xl shrink-0">
           <button
             onClick={() => setMode('expense')}
             className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-              mode === 'expense' ? 'bg-amber-400 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+              activeMode === 'expense' ? 'bg-amber-400 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             Chi tiêu
           </button>
           <button
-            onClick={() => setMode('income')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-              mode === 'income' ? 'bg-sky-400 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+            onClick={handleSelectIncomeTab}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+              activeMode === 'income' ? 'bg-sky-400 text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            Thu nhập
+            {!isUnlocked && <Lock className="w-3 h-3 text-amber-400" />}
+            <span>Thu nhập</span>
           </button>
         </div>
       </div>
@@ -99,7 +118,7 @@ export default function YearlyMonthlyGrid({
               onClick={() => onSelectMonth(m)}
               className={`rounded-2xl border p-2.5 text-left transition duration-150 active:scale-95 ${
                 isSelected
-                  ? mode === 'expense'
+                  ? activeMode === 'expense'
                     ? 'bg-gradient-to-br from-emerald-500/20 to-teal-500/10 border-emerald-400/50 shadow-md shadow-emerald-950/50'
                     : 'bg-gradient-to-br from-sky-500/20 to-indigo-500/10 border-sky-400/50 shadow-md shadow-sky-950/50'
                   : 'bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.06]'
@@ -109,7 +128,7 @@ export default function YearlyMonthlyGrid({
                 <span
                   className={`text-[11px] font-semibold ${
                     isSelected
-                      ? mode === 'expense'
+                      ? activeMode === 'expense'
                         ? 'text-emerald-300'
                         : 'text-sky-300'
                       : 'text-zinc-400'
@@ -120,7 +139,7 @@ export default function YearlyMonthlyGrid({
                 {isSelected && (
                   <span
                     className={`w-1.5 h-1.5 rounded-full ${
-                      mode === 'expense' ? 'bg-emerald-400' : 'bg-sky-400'
+                      activeMode === 'expense' ? 'bg-emerald-400' : 'bg-sky-400'
                     }`}
                   />
                 )}
@@ -135,7 +154,7 @@ export default function YearlyMonthlyGrid({
               <div className="h-1 w-full bg-white/[0.06] rounded-full mt-2 overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
-                    mode === 'expense'
+                    activeMode === 'expense'
                       ? isSelected
                         ? 'bg-emerald-400'
                         : 'bg-amber-400/70'
@@ -151,34 +170,58 @@ export default function YearlyMonthlyGrid({
         })}
       </div>
 
-      {/* Tổng kết năm */}
+      {/* Tổng kết năm (ẩn Tổng thu & Thu - Chi khi đang khóa PIN) */}
       <div className="grid grid-cols-3 gap-2 pt-1">
         <div className="bg-white/[0.03] border border-white/[0.06] rounded-2xl px-2.5 py-2">
           <div className="text-[10px] text-zinc-400">Tổng thu {year}</div>
-          <div className="text-xs font-extrabold text-sky-400 mt-0.5 tabular-nums truncate">
-            {formatVND(yearTotalIncome)}
-          </div>
+          {isUnlocked ? (
+            <div className="text-xs font-extrabold text-sky-400 mt-0.5 tabular-nums truncate">
+              {formatVND(yearTotalIncome)}
+            </div>
+          ) : (
+            <button
+              onClick={onRequestUnlock}
+              className="flex items-center gap-1 text-xs font-bold text-zinc-500 hover:text-amber-300 mt-0.5 tracking-widest transition"
+              title="Nhập PIN 4 số để xem tổng thu"
+            >
+              <Lock className="w-3 h-3 text-amber-400/80" />
+              <span>••••••</span>
+            </button>
+          )}
         </div>
+
         <div className="bg-white/[0.03] border border-white/[0.06] rounded-2xl px-2.5 py-2">
           <div className="text-[10px] text-zinc-400">Tổng chi {year}</div>
           <div className="text-xs font-extrabold text-amber-400 mt-0.5 tabular-nums truncate">
             {formatVND(yearTotalExpense)}
           </div>
         </div>
+
         <div className="bg-white/[0.03] border border-white/[0.06] rounded-2xl px-2.5 py-2">
           <div className="text-[10px] text-zinc-400">Thu - Chi</div>
-          <div
-            className={`text-xs font-extrabold mt-0.5 tabular-nums truncate ${
-              netBalance >= 0 ? 'text-emerald-400' : 'text-rose-400'
-            }`}
-          >
-            {netBalance >= 0 ? '+' : ''}
-            {formatVND(netBalance)}
-          </div>
+          {isUnlocked ? (
+            <div
+              className={`text-xs font-extrabold mt-0.5 tabular-nums truncate ${
+                netBalance >= 0 ? 'text-emerald-400' : 'text-rose-400'
+              }`}
+            >
+              {netBalance >= 0 ? '+' : ''}
+              {formatVND(netBalance)}
+            </div>
+          ) : (
+            <button
+              onClick={onRequestUnlock}
+              className="flex items-center gap-1 text-xs font-bold text-zinc-500 hover:text-amber-300 mt-0.5 tracking-widest transition"
+              title="Nhập PIN 4 số để xem chênh lệch Thu - Chi"
+            >
+              <Lock className="w-3 h-3 text-amber-400/80" />
+              <span>••••••</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {yearTotalInterest > 0 && (
+      {isUnlocked && yearTotalInterest > 0 && (
         <div className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-400/20 rounded-xl px-3 py-2 flex items-center justify-between">
           <span>Tiền lãi phát sinh năm {year} (tách riêng)</span>
           <span className="font-bold tabular-nums">+{formatVND(yearTotalInterest)}</span>

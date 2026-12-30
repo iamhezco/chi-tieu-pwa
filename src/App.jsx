@@ -2,7 +2,9 @@ import { useEffect, useState, useCallback } from 'react'
 import { supabase } from './lib/supabase'
 import {
   getDashboardData,
-  upsertMonthlyIncome,
+  addMonthlyIncome,
+  updateMonthlyIncome,
+  deleteMonthlyIncome,
   updateWalletByCurrentBalance,
   createWallet,
   deleteWallet,
@@ -16,10 +18,21 @@ import Login from './components/Login'
 import MonthlyDailyGrid from './components/MonthlyDailyGrid'
 import YearlyMonthlyGrid from './components/YearlyMonthlyGrid'
 import MoneyAndSalarySection from './components/MoneyAndSalarySection'
+import IncomeSection from './components/IncomeSection'
 import AssetsSection from './components/AssetsSection'
 import BankCardsPage from './components/BankCardsPage'
 import AddTransactionModal from './components/AddTransactionModal'
-import { ChevronLeft, ChevronRight, LogOut, Plus, LayoutGrid, CreditCard } from 'lucide-react'
+import PinLockModal from './components/PinLockModal'
+import {
+  ChevronLeft,
+  ChevronRight,
+  LogOut,
+  Plus,
+  LayoutGrid,
+  CreditCard,
+  Lock,
+  Unlock,
+} from 'lucide-react'
 
 export default function App() {
   const now = new Date()
@@ -38,6 +51,10 @@ export default function App() {
   })
   const [loading, setLoading] = useState(false)
 
+  // Chế độ riêng tư: luôn khóa mặc định khi mở app
+  const [isUnlocked, setIsUnlocked] = useState(false)
+  const [pinModalOpen, setPinModalOpen] = useState(false)
+
   const [modalOpen, setModalOpen] = useState(false)
   const [modalTab, setModalTab] = useState('expense')
   const [modalDate, setModalDate] = useState(null)
@@ -52,6 +69,17 @@ export default function App() {
       setSession(session)
     })
     return () => subscription.unsubscribe()
+  }, [])
+
+  // Tự động khóa ẩn lại thu nhập, tài sản & thẻ ngay khi thoát app / tắt màn hình
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        setIsUnlocked(false)
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => document.removeEventListener('visibilitychange', handleVisibility)
   }, [])
 
   const loadData = useCallback(async () => {
@@ -106,6 +134,7 @@ export default function App() {
 
   if (!session) return <Login />
 
+  const savedPin = session.user?.user_metadata?.privacy_pin || ''
   const spendingWallet = data.wallets.find((w) => w.role === 'spending') || null
   const cards = data.wallets.filter((w) => w.role !== 'spending')
   const totalCashAll = data.wallets.reduce((sum, w) => sum + Number(w.current_balance || 0), 0)
@@ -120,7 +149,7 @@ export default function App() {
 
       {/* Thanh tiêu đề kính mờ */}
       <header className="sticky top-0 z-30 bg-[#09090b]/80 backdrop-blur-xl border-b border-white/[0.06] px-4 py-3">
-        <div className="max-w-lg mx-auto flex items-center justify-between">
+        <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
           {activePage === 'overview' ? (
             <div className="flex items-center gap-1.5 bg-zinc-900/90 border border-white/[0.08] rounded-2xl p-1">
               <button
@@ -145,13 +174,37 @@ export default function App() {
             </div>
           )}
 
-          <button
-            onClick={() => supabase.auth.signOut()}
-            className="p-2 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 border border-white/[0.06] transition"
-            title="Đăng xuất"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => (isUnlocked ? setIsUnlocked(false) : setPinModalOpen(true))}
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-bold transition ${
+                isUnlocked
+                  ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'bg-amber-500/10 border-amber-400/25 text-amber-300 hover:bg-amber-500/20'
+              }`}
+              title={isUnlocked ? 'Bấm để khóa ẩn ngay' : 'Nhập mã PIN 4 số để xem'}
+            >
+              {isUnlocked ? (
+                <>
+                  <Unlock className="w-3.5 h-3.5" />
+                  <span>Khóa</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>PIN</span>
+                </>
+              )}
+            </button>
+
+            <button
+              onClick={() => supabase.auth.signOut()}
+              className="p-2 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 text-zinc-400 hover:text-rose-400 border border-white/[0.06] transition"
+              title="Đăng xuất"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -166,6 +219,7 @@ export default function App() {
               year={year}
               month={month}
               transactions={data.transactions}
+              isUnlocked={isUnlocked}
               onDeleteTx={async (id) => {
                 if (confirm('Xóa giao dịch này?')) {
                   await deleteTransaction(id)
@@ -181,31 +235,27 @@ export default function App() {
               onSelectMonth={setMonth}
               transactions={data.transactions}
               monthlyIncomes={data.monthlyIncomes}
+              isUnlocked={isUnlocked}
+              onRequestUnlock={() => setPinModalOpen(true)}
             />
 
             <MoneyAndSalarySection
-              year={year}
-              month={month}
               spendingWallet={spendingWallet}
               cards={cards}
-              monthlyIncomes={data.monthlyIncomes}
-              transactions={data.transactions}
+              isUnlocked={isUnlocked}
+              onRequestUnlock={() => setPinModalOpen(true)}
               onUpdateSpendingBalance={async (wallet, targetBalance) => {
                 await updateWalletByCurrentBalance(wallet, { targetBalance })
                 loadData()
               }}
               onCreateSpendingWallet={async (initialBalance) => {
                 await createWallet({
-                  name: 'Tiền chi tiêu',
+                  name: 'Tiền mặt',
                   wallet_type: 'cash',
                   role: 'spending',
                   initial_balance: initialBalance,
-                  note: 'Tiền để chi tiêu mỗi tháng',
+                  note: 'Tiền mặt chi tiêu hàng ngày',
                 })
-                loadData()
-              }}
-              onSaveMonthlyIncome={async (payload) => {
-                await upsertMonthlyIncome(payload)
                 loadData()
               }}
               onQuickAddInflow={() => openModal('income')}
@@ -213,9 +263,32 @@ export default function App() {
               onOpenCardsPage={() => setActivePage('cards')}
             />
 
+            <IncomeSection
+              year={year}
+              month={month}
+              monthlyIncomes={data.monthlyIncomes}
+              transactions={data.transactions}
+              isUnlocked={isUnlocked}
+              onRequestUnlock={() => setPinModalOpen(true)}
+              onAddIncome={async (payload) => {
+                await addMonthlyIncome(payload)
+                loadData()
+              }}
+              onUpdateIncome={async (id, payload) => {
+                await updateMonthlyIncome(id, payload)
+                loadData()
+              }}
+              onDeleteIncome={async (id) => {
+                await deleteMonthlyIncome(id)
+                loadData()
+              }}
+            />
+
             <AssetsSection
               assets={data.assets}
               totalCash={totalCashAll}
+              isUnlocked={isUnlocked}
+              onRequestUnlock={() => setPinModalOpen(true)}
               onQuickAddAsset={() => openModal('asset')}
               onDeleteAsset={async (id) => {
                 if (confirm('Xóa tài sản này?')) {
@@ -229,6 +302,8 @@ export default function App() {
           <BankCardsPage
             cards={cards}
             spendingBalance={Number(spendingWallet?.current_balance || 0)}
+            isUnlocked={isUnlocked}
+            onRequestUnlock={() => setPinModalOpen(true)}
             onUpdateCard={async (card, payload) => {
               await updateWalletByCurrentBalance(card, payload)
               loadData()
@@ -286,6 +361,7 @@ export default function App() {
         initialToWalletId={modalToWalletId}
         wallets={data.wallets}
         categories={data.categories}
+        isUnlocked={isUnlocked}
         onClose={() => setModalOpen(false)}
         onSubmitTransaction={async (payload) => {
           await addTransaction(payload)
@@ -298,6 +374,22 @@ export default function App() {
         onSubmitAsset={async (payload) => {
           await addAsset(payload)
           loadData()
+        }}
+      />
+
+      <PinLockModal
+        isOpen={pinModalOpen}
+        savedPin={savedPin}
+        onClose={() => setPinModalOpen(false)}
+        onUnlocked={() => {
+          setIsUnlocked(true)
+          setPinModalOpen(false)
+        }}
+        onSaveNewPin={async (newPin) => {
+          const { error } = await supabase.auth.updateUser({
+            data: { privacy_pin: newPin },
+          })
+          if (error) throw error
         }}
       />
     </div>

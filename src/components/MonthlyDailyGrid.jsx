@@ -4,7 +4,14 @@ import { Trash2, Plus, Calendar } from 'lucide-react'
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
-export default function MonthlyDailyGrid({ year, month, transactions, onDeleteTx, onQuickAddDate }) {
+export default function MonthlyDailyGrid({
+  year,
+  month,
+  transactions,
+  isUnlocked,
+  onDeleteTx,
+  onQuickAddDate,
+}) {
   const [selectedDay, setSelectedDay] = useState(null)
 
   const daysInMonth = new Date(year, month, 0).getDate()
@@ -43,23 +50,30 @@ export default function MonthlyDailyGrid({ year, month, transactions, onDeleteTx
           sign: '+',
           color: 'text-cyan-400',
           dot: 'bg-cyan-400',
+          masked: false,
         }
       }
       if (tx.sub_type === 'interest') {
         return {
           title: 'Tiền lãi',
-          sub: `${tx.wallet_name}${tx.note ? ` • ${tx.note}` : ''}`,
+          sub: isUnlocked
+            ? `${tx.wallet_name}${tx.note ? ` • ${tx.note}` : ''}`
+            : tx.wallet_name,
           sign: '+',
-          color: 'text-amber-300',
+          color: isUnlocked ? 'text-amber-300' : 'text-zinc-500',
           dot: 'bg-amber-400',
+          masked: !isUnlocked,
         }
       }
       return {
         title: tx.categories?.name || 'Tiền vào ví',
-        sub: `${tx.wallet_name}${tx.note ? ` • ${tx.note}` : ''}`,
+        sub: isUnlocked
+          ? `${tx.wallet_name}${tx.note ? ` • ${tx.note}` : ''}`
+          : tx.wallet_name,
         sign: '+',
-        color: 'text-emerald-400',
+        color: isUnlocked ? 'text-emerald-400' : 'text-zinc-500',
         dot: 'bg-emerald-400',
+        masked: !isUnlocked,
       }
     }
     if (tx.type === 'transfer') {
@@ -69,6 +83,7 @@ export default function MonthlyDailyGrid({ year, month, transactions, onDeleteTx
         sign: '→ ',
         color: 'text-sky-400',
         dot: 'bg-sky-400',
+        masked: false,
       }
     }
     if (tx.type === 'asset_buy') {
@@ -78,6 +93,7 @@ export default function MonthlyDailyGrid({ year, month, transactions, onDeleteTx
         sign: '-',
         color: 'text-violet-300',
         dot: 'bg-violet-400',
+        masked: false,
       }
     }
     return {
@@ -86,6 +102,7 @@ export default function MonthlyDailyGrid({ year, month, transactions, onDeleteTx
       sign: '-',
       color: 'text-rose-400',
       dot: 'bg-rose-400',
+      masked: false,
     }
   }
 
@@ -193,8 +210,7 @@ export default function MonthlyDailyGrid({ year, month, transactions, onDeleteTx
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className={`font-bold tabular-nums ${display.color}`}>
-                        {display.sign}
-                        {formatVND(tx.amount)}
+                        {display.masked ? '••••••' : `${display.sign}${formatVND(tx.amount)}`}
                       </span>
                       <button
                         onClick={() => onDeleteTx(tx.id)}

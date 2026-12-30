@@ -28,7 +28,8 @@ export async function getDashboardData(year) {
       .from('monthly_incomes')
       .select('*')
       .eq('year', year)
-      .order('month', { ascending: true }),
+      .order('month', { ascending: true })
+      .order('created_at', { ascending: true }),
   ])
 
   if (walletsRes.error) throw walletsRes.error
@@ -53,20 +54,40 @@ export async function getDashboardData(year) {
   }
 }
 
-// Lưu hoặc sửa con số thu nhập cố định của 1 tháng cụ thể
-export async function upsertMonthlyIncome({ year, month, amount, note }) {
+// Thêm một đợt thu nhập mới trong tháng (VD: Lương lần 1, Lương lần 2, Thưởng...)
+export async function addMonthlyIncome({ year, month, title, amount, received_date, note }) {
   const { data: { user } } = await supabase.auth.getUser()
-  const { error } = await supabase.from('monthly_incomes').upsert(
-    {
-      user_id: user.id,
-      year,
-      month,
+  const { error } = await supabase.from('monthly_incomes').insert({
+    user_id: user.id,
+    year,
+    month,
+    title: title?.trim() || 'Thu nhập',
+    amount: Math.round(Number(amount) || 0),
+    received_date: received_date || null,
+    note: note?.trim() || null,
+    updated_at: new Date().toISOString(),
+  })
+  if (error) throw error
+}
+
+// Sửa một đợt thu nhập đã nhập
+export async function updateMonthlyIncome(id, { title, amount, received_date, note }) {
+  const { error } = await supabase
+    .from('monthly_incomes')
+    .update({
+      title: title?.trim() || 'Thu nhập',
       amount: Math.round(Number(amount) || 0),
+      received_date: received_date || null,
       note: note?.trim() || null,
       updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id,year,month' }
-  )
+    })
+    .eq('id', id)
+  if (error) throw error
+}
+
+// Xóa một đợt thu nhập
+export async function deleteMonthlyIncome(id) {
+  const { error } = await supabase.from('monthly_incomes').delete().eq('id', id)
   if (error) throw error
 }
 
@@ -89,7 +110,7 @@ export async function updateWalletByCurrentBalance(wallet, { targetBalance, name
   if (error) throw error
 }
 
-// Thêm quỹ chi tiêu hoặc thẻ/ví ngân hàng mới
+// Thêm quỹ tiền mặt hoặc thẻ/ví ngân hàng mới
 export async function createWallet({ name, wallet_type = 'bank', role = 'card', initial_balance = 0, note = '' }) {
   const { data: { user } } = await supabase.auth.getUser()
   const { error } = await supabase.from('wallets').insert({
@@ -126,7 +147,7 @@ export async function addTransaction({ type, sub_type = null, amount, wallet_id,
   if (error) throw error
 }
 
-// Chuyển tiền từ Quỹ chi tiêu sang thẻ để dành (hoặc chuyển qua lại giữa các thẻ)
+// Chuyển tiền từ Tiền mặt sang thẻ để dành (hoặc chuyển qua lại giữa các thẻ)
 export async function transferBetweenWallets({ from_wallet_id, to_wallet_id, amount, note, transaction_date }) {
   const { data: { user } } = await supabase.auth.getUser()
   const { error } = await supabase.from('transactions').insert({
@@ -147,7 +168,7 @@ export async function deleteTransaction(id) {
   if (error) throw error
 }
 
-// Thêm tài sản đang có sẵn HOẶC mua tài sản mới (trừ tiền từ quỹ/thẻ đã chọn)
+// Thêm tài sản đang có sẵn HOẶC mua tài sản mới (trừ tiền từ ví/thẻ đã chọn)
 export async function addAsset({
   name,
   asset_type,

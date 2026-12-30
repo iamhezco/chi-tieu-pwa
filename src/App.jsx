@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { supabase } from './lib/supabase'
 import {
   getDashboardData,
+  upsertMonthlyIncome,
   updateWalletByCurrentBalance,
   createWallet,
   deleteWallet,
@@ -28,7 +29,13 @@ export default function App() {
   const [activePage, setActivePage] = useState('overview')
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth() + 1)
-  const [data, setData] = useState({ wallets: [], categories: [], assets: [], transactions: [] })
+  const [data, setData] = useState({
+    wallets: [],
+    categories: [],
+    assets: [],
+    transactions: [],
+    monthlyIncomes: [],
+  })
   const [loading, setLoading] = useState(false)
 
   const [modalOpen, setModalOpen] = useState(false)
@@ -173,6 +180,7 @@ export default function App() {
               selectedMonth={month}
               onSelectMonth={setMonth}
               transactions={data.transactions}
+              monthlyIncomes={data.monthlyIncomes}
             />
 
             <MoneyAndSalarySection
@@ -180,6 +188,7 @@ export default function App() {
               month={month}
               spendingWallet={spendingWallet}
               cards={cards}
+              monthlyIncomes={data.monthlyIncomes}
               transactions={data.transactions}
               onUpdateSpendingBalance={async (wallet, targetBalance) => {
                 await updateWalletByCurrentBalance(wallet, { targetBalance })
@@ -195,7 +204,11 @@ export default function App() {
                 })
                 loadData()
               }}
-              onQuickAddSalary={() => openModal('income')}
+              onSaveMonthlyIncome={async (payload) => {
+                await upsertMonthlyIncome(payload)
+                loadData()
+              }}
+              onQuickAddInflow={() => openModal('income')}
               onQuickTransferToCard={() => openModal('transfer')}
               onOpenCardsPage={() => setActivePage('cards')}
             />

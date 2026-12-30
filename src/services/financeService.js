@@ -5,7 +5,7 @@ export async function getDashboardData(year) {
   const startDate = `${year}-01-01`
   const endDate = `${year}-12-31`
 
-  const [walletsRes, categoriesRes, assetsRes, txRes] = await Promise.all([
+  const [walletsRes, categoriesRes, assetsRes, txRes, incomesRes] = await Promise.all([
     supabase
       .from('v_wallet_balances')
       .select('*')
@@ -24,12 +24,18 @@ export async function getDashboardData(year) {
       .lte('transaction_date', endDate)
       .order('transaction_date', { ascending: false })
       .order('created_at', { ascending: false }),
+    supabase
+      .from('monthly_incomes')
+      .select('*')
+      .eq('year', year)
+      .order('month', { ascending: true }),
   ])
 
   if (walletsRes.error) throw walletsRes.error
   if (categoriesRes.error) throw categoriesRes.error
   if (assetsRes.error) throw assetsRes.error
   if (txRes.error) throw txRes.error
+  if (incomesRes.error) throw incomesRes.error
 
   const walletMap = Object.fromEntries(walletsRes.data.map((w) => [w.id, w.name]))
   const transactions = txRes.data.map((tx) => ({
@@ -43,7 +49,25 @@ export async function getDashboardData(year) {
     categories: categoriesRes.data,
     assets: assetsRes.data,
     transactions,
+    monthlyIncomes: incomesRes.data,
   }
+}
+
+// Lưu hoặc sửa con số thu nhập cố định của 1 tháng cụ thể
+export async function upsertMonthlyIncome({ year, month, amount, note }) {
+  const { data: { user } } = await supabase.auth.getUser()
+  const { error } = await supabase.from('monthly_incomes').upsert(
+    {
+      user_id: user.id,
+      year,
+      month,
+      amount: Math.round(Number(amount) || 0),
+      note: note?.trim() || null,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id,year,month' }
+  )
+  if (error) throw error
 }
 
 // Chỉnh sửa trực tiếp số dư hiện có của 1 ví/thẻ (và tên/ghi chú nếu có)
@@ -86,15 +110,16 @@ export async function deleteWallet(walletId) {
   if (error) throw error
 }
 
-// Thêm giao dịch Chi tiêu hoặc Lương/Thu nhập
-export async function addTransaction({ type, amount, wallet_id, category_id, note, transaction_date }) {
+// Thêm giao dịch Chi tiêu hoặc Tiền vào ví (trả nợ / tiền lãi / nạp thêm)
+export async function addTransaction({ type, sub_type = null, amount, wallet_id, category_id = null, note, transaction_date }) {
   const { data: { user } } = await supabase.auth.getUser()
   const { error } = await supabase.from('transactions').insert({
     user_id: user.id,
     type,
+    sub_type,
     amount: Math.round(Number(amount)),
     wallet_id,
-    category_id,
+    category_id: category_id || null,
     note: note?.trim() || null,
     transaction_date,
   })

@@ -36,8 +36,26 @@ export default function MonthlyDailyGrid({ year, month, transactions, onDeleteTx
 
   const getTxDisplay = (tx) => {
     if (tx.type === 'income') {
+      if (tx.sub_type === 'refund') {
+        return {
+          title: 'Trả nợ / Hoàn tiền',
+          sub: `${tx.wallet_name}${tx.note ? ` • ${tx.note}` : ''}`,
+          sign: '+',
+          color: 'text-cyan-400',
+          dot: 'bg-cyan-400',
+        }
+      }
+      if (tx.sub_type === 'interest') {
+        return {
+          title: 'Tiền lãi',
+          sub: `${tx.wallet_name}${tx.note ? ` • ${tx.note}` : ''}`,
+          sign: '+',
+          color: 'text-amber-300',
+          dot: 'bg-amber-400',
+        }
+      }
       return {
-        title: tx.categories?.name || 'Lương / Thu nhập',
+        title: tx.categories?.name || 'Tiền vào ví',
         sub: `${tx.wallet_name}${tx.note ? ` • ${tx.note}` : ''}`,
         sign: '+',
         color: 'text-emerald-400',

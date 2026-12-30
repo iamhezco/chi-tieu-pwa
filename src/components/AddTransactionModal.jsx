@@ -3,6 +3,12 @@ import { X } from 'lucide-react'
 import { getTodayStr, formatVND } from '../utils/format'
 import MoneyInput from './MoneyInput'
 
+const INFLOW_TYPES = [
+  { key: 'refund', label: 'Trả nợ / Hoàn tiền', placeholder: 'VD: Minh trả tiền ăn hôm qua...' },
+  { key: 'interest', label: 'Tiền lãi', placeholder: 'VD: Lãi ngày Túi Thần Tài, lãi Cake...' },
+  { key: 'other', label: 'Tiền vào khác', placeholder: 'VD: Nạp thêm vào quỹ chi tiêu...' },
+]
+
 export default function AddTransactionModal({
   isOpen,
   initialTab = 'expense',
@@ -16,6 +22,7 @@ export default function AddTransactionModal({
   onSubmitAsset,
 }) {
   const [tab, setTab] = useState(initialTab)
+  const [inflowSubType, setInflowSubType] = useState('refund')
   const [amount, setAmount] = useState('')
   const [walletId, setWalletId] = useState('')
   const [toWalletId, setToWalletId] = useState('')
@@ -34,6 +41,7 @@ export default function AddTransactionModal({
   useEffect(() => {
     if (!isOpen) return
     setTab(initialTab)
+    setInflowSubType('refund')
     setDate(initialDate || getTodayStr())
     setAmount('')
     setNote('')
@@ -57,15 +65,31 @@ export default function AddTransactionModal({
   }, [isOpen, initialTab, initialDate, initialToWalletId, wallets])
 
   useEffect(() => {
-    if (tab === 'expense' || tab === 'income') {
-      const filtered = categories.filter((c) => c.type === tab)
+    if (tab === 'expense') {
+      const filtered = categories.filter((c) => c.type === 'expense')
       setCategoryId(filtered[0]?.id || '')
     }
   }, [tab, categories])
 
+  // Tự gợi ý ví phù hợp khi chọn Trả nợ (Tiền chi tiêu) vs Tiền lãi (Túi Thần Tài / Cake / Thẻ)
+  const handleSelectInflowType = (key) => {
+    setInflowSubType(key)
+    if (key === 'interest') {
+      const interestWallet =
+        wallets.find((w) => w.name.toLowerCase().includes('túi thần tài')) ||
+        wallets.find((w) => w.name.toLowerCase().includes('cake')) ||
+        wallets.find((w) => w.role === 'card')
+      if (interestWallet) setWalletId(interestWallet.id)
+    } else {
+      const spending = wallets.find((w) => w.role === 'spending')
+      if (spending) setWalletId(spending.id)
+    }
+  }
+
   if (!isOpen) return null
 
-  const filteredCategories = categories.filter((c) => c.type === tab)
+  const expenseCategories = categories.filter((c) => c.type === 'expense')
+  const currentInflowMeta = INFLOW_TYPES.find((i) => i.key === inflowSubType)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -104,9 +128,20 @@ export default function AddTransactionModal({
           note,
           transaction_date: date,
         })
+      } else if (tab === 'income') {
+        await onSubmitTransaction({
+          type: 'income',
+          sub_type: inflowSubType,
+          amount: Number(amount),
+          wallet_id: walletId,
+          category_id: null,
+          note,
+          transaction_date: date,
+        })
       } else {
         await onSubmitTransaction({
-          type: tab,
+          type: 'expense',
+          sub_type: null,
           amount: Number(amount),
           wallet_id: walletId,
           category_id: categoryId,
@@ -125,7 +160,6 @@ export default function AddTransactionModal({
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full max-w-md bg-zinc-900 border-t sm:border border-white/10 rounded-t-[28px] sm:rounded-3xl p-5 max-h-[92vh] overflow-y-auto shadow-2xl">
-        {/* Thanh kéo trang trí trên mobile */}
         <div className="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-3 sm:hidden" />
 
         <div className="flex items-center justify-between mb-4">
@@ -142,7 +176,7 @@ export default function AddTransactionModal({
         <div className="grid grid-cols-4 gap-1 bg-zinc-950 border border-white/[0.06] p-1 rounded-2xl mb-4">
           {[
             { key: 'expense', label: 'Chi tiêu', active: 'bg-rose-500 text-white shadow' },
-            { key: 'income', label: 'Lương/Thu', active: 'bg-emerald-400 text-zinc-950 shadow' },
+            { key: 'income', label: 'Tiền vào', active: 'bg-cyan-400 text-zinc-950 shadow' },
             { key: 'transfer', label: 'Chuyển thẻ', active: 'bg-sky-400 text-zinc-950 shadow' },
             { key: 'asset', label: 'Tài sản', active: 'bg-violet-500 text-white shadow' },
           ].map((item) => (
@@ -175,18 +209,18 @@ export default function AddTransactionModal({
                 />
               </div>
 
-              {(tab === 'expense' || tab === 'income') && (
+              {tab === 'expense' && (
                 <div>
-                  <label className="block text-xs text-zinc-400 font-medium mb-1.5">Danh mục</label>
+                  <label className="block text-xs text-zinc-400 font-medium mb-1.5">Danh mục chi</label>
                   <div className="flex flex-wrap gap-1.5">
-                    {filteredCategories.map((c) => (
+                    {expenseCategories.map((c) => (
                       <button
                         key={c.id}
                         type="button"
                         onClick={() => setCategoryId(c.id)}
                         className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition ${
                           categoryId === c.id
-                            ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                            ? 'bg-rose-500/20 border-rose-400/60 text-rose-200'
                             : 'bg-white/[0.04] border-white/[0.08] text-zinc-300 hover:bg-white/[0.08]'
                         }`}
                       >
@@ -194,6 +228,33 @@ export default function AddTransactionModal({
                       </button>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {tab === 'income' && (
+                <div className="space-y-2">
+                  <label className="block text-xs text-zinc-400 font-medium">Loại tiền vào</label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {INFLOW_TYPES.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => handleSelectInflowType(item.key)}
+                        className={`py-2 px-2 rounded-xl text-[11px] font-semibold border transition ${
+                          inflowSubType === item.key
+                            ? item.key === 'interest'
+                              ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                              : 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200'
+                            : 'bg-white/[0.04] border-white/[0.08] text-zinc-300'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-zinc-400 bg-white/[0.03] border border-white/[0.06] rounded-xl px-3 py-2">
+                    Chỉ cộng trực tiếp vào số dư ví/thẻ bên dưới — <strong className="text-zinc-200">không</strong> cộng vào Thu nhập tháng.
+                  </p>
                 </div>
               )}
 
@@ -310,7 +371,7 @@ export default function AddTransactionModal({
                   {tab === 'transfer'
                     ? 'Từ nguồn tiền'
                     : tab === 'income'
-                    ? 'Cộng vào'
+                    ? 'Cộng vào ví / thẻ'
                     : 'Trừ từ nguồn'}
                 </label>
                 <select
@@ -346,7 +407,13 @@ export default function AddTransactionModal({
               value={note}
               onChange={(e) => setNote(e.target.value)}
               className="w-full bg-zinc-950 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-400/60"
-              placeholder={tab === 'transfer' ? 'Để dành tháng 1...' : 'Ăn trưa, cà phê, lương tháng 1...'}
+              placeholder={
+                tab === 'transfer'
+                  ? 'Để dành tháng 1...'
+                  : tab === 'income'
+                  ? currentInflowMeta?.placeholder
+                  : 'Ăn trưa, cho bạn mượn...'
+              }
             />
           </div>
 
